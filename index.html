@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Filter Coffee Tracker</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Coffee">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1a0f0a">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%232a1810'/%3E%3Ctext x='50' y='68' font-size='55' text-anchor='middle'%3E%E2%98%95%3C/text%3E%3C/svg%3E">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: linear-gradient(160deg, #3b2418, #1a0f0a);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    color: #f5ead9;
+  }
+  .card {
+    width: 100%;
+    max-width: 440px;
+    background: #2a1810;
+    border-radius: 20px;
+    padding: 24px 20px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    border: 1px solid #4a2f1f;
+  }
+  h1 { font-size: 20px; text-align: center; margin: 0 0 4px; color: #e8c9a0; }
+  .sub { text-align: center; font-size: 12px; color: #a88a6f; margin-bottom: 18px; }
+  .conn { text-align: center; font-size: 11px; margin-bottom: 12px; }
+  .conn.online { color: #7fc97f; }
+  .conn.offline { color: #ff8f87; }
+  .name-picker { display: flex; gap: 8px; margin-bottom: 18px; }
+  .name-btn {
+    flex: 1; padding: 10px 4px; border-radius: 10px; border: 1px solid #5a3d29;
+    background: #3a2418; color: #e8c9a0; font-size: 13px; cursor: pointer;
+  }
+  .name-btn.active { background: #c17d3f; color: #1a0f0a; border-color: #c17d3f; font-weight: 600; }
+  .status { background: #1f1209; border-radius: 16px; padding: 18px; margin-bottom: 16px; text-align: center; border: 2px solid #4a2f1f; }
+  .status.warn { border-color: #d9534f; background: #2e1410; }
+  .reuse-count { font-size: 40px; font-weight: 700; color: #e8c9a0; line-height: 1; }
+  .status.warn .reuse-count { color: #ff6b60; }
+  .reuse-label { font-size: 11px; color: #a88a6f; text-transform: uppercase; letter-spacing: 1px; margin-top: 6px; }
+  .meta { margin-top: 12px; font-size: 13px; color: #c9ad8c; line-height: 1.5; }
+  .warn-msg { margin-top: 8px; font-size: 13px; color: #ff8f87; font-weight: 600; }
+  .actions { display: flex; flex-direction: column; gap: 9px; margin-bottom: 16px; }
+  button.action { padding: 15px; border-radius: 12px; border: none; font-size: 14.5px; font-weight: 600; cursor: pointer; }
+  .btn-changed { background: #4caf50; color: white; }
+  .btn-used { background: #c17d3f; color: #1a0f0a; }
+  .btn-stock { background: #7a3b3b; color: #fce8e8; }
+  button.action:disabled { opacity: 0.45; cursor: not-allowed; }
+  .stock-info { text-align: center; font-size: 12px; color: #c9ad8c; margin: -6px 0 16px; }
+  .stock-info a { color: #d9a85f; cursor: pointer; text-decoration: underline; }
+  .cal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .cal-header button { background: none; border: 1px solid #5a3d29; color: #e8c9a0; border-radius: 8px; padding: 4px 10px; cursor: pointer; font-size: 14px; }
+  .cal-title { font-size: 14px; font-weight: 600; color: #e8c9a0; }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-bottom: 14px; }
+  .cal-dow { font-size: 10px; color: #8a7360; text-align: center; padding-bottom: 4px; }
+  .cal-day { aspect-ratio: 1; background: #1f1209; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 10.5px; color: #a88a6f; position: relative; border: 1px solid transparent; }
+  .cal-day.empty { background: transparent; }
+  .cal-day.today { border-color: #c17d3f; }
+  .cal-day .dnum { font-size: 10px; }
+  .cal-day .dots { display: flex; gap: 2px; margin-top: 2px; }
+  .dot { width: 5px; height: 5px; border-radius: 50%; }
+  .dot.changed { background: #4caf50; }
+  .dot.stock { background: #d9534f; }
+  .cal-day .reuse-num { font-size: 9px; color: #c17d3f; font-weight: 700; }
+  .legend { display: flex; gap: 14px; justify-content: center; font-size: 10.5px; color: #a88a6f; margin-bottom: 16px; flex-wrap: wrap; }
+  .legend span { display: flex; align-items: center; gap: 4px; }
+  .log { margin-top: 4px; font-size: 12px; color: #8a7360; max-height: 130px; overflow-y: auto; border-top: 1px solid #3a2418; padding-top: 10px; }
+  .log div { margin-bottom: 4px; }
+  .loading { text-align: center; color: #a88a6f; padding: 40px 0; }
+</style>
+</head>
+<body>
+<div class="card" id="app">
+  <div class="loading">Connecting...</div>
+</div>
+
+<script>
+// ---- Firebase setup ----
+const firebaseConfig = {
+  apiKey: "AIzaSyAt8ZL1LH8Dz9y0JLRV1MDleaZpIab9JT0",
+  authDomain: "coffee-tracker-ce212.firebaseapp.com",
+  databaseURL: "https://coffee-tracker-ce212-default-rtdb.firebaseio.com",
+  projectId: "coffee-tracker-ce212",
+  storageBucket: "coffee-tracker-ce212.firebasestorage.app",
+  messagingSenderId: "791450547751",
+  appId: "1:791450547751:web:9fd70ad0f9534028b4c002"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+const dataRef = db.ref('coffee-data');
+const connRef = db.ref('.info/connected');
+
+const THRESHOLD = 3;
+const NAMES = ['Varun', 'Kavin', 'Amma'];
+const DOW = ['S','M','T','W','T','F','S'];
+
+let currentName = null;
+let data = { reuseCount: 0, changedBy: null, changedAt: null, stockOverCount: 0, log: [] };
+let isOnline = false;
+let calMonth = new Date().getMonth();
+let calYear = new Date().getFullYear();
+let followingToday = true;
+
+function timeAgo(ts) {
+  const diff = Math.floor((Date.now() - ts) / 1000);
+  if (diff < 60) return 'just now';
+  if (diff < 3600) return Math.floor(diff/60) + ' min ago';
+  if (diff < 86400) return Math.floor(diff/3600) + ' hr ago';
+  return Math.floor(diff/86400) + ' day(s) ago';
+}
+function formatTime(ts) {
+  const d = new Date(ts);
+  return d.toLocaleString([], {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'});
+}
+
+function persist() {
+  dataRef.set(data).catch(err => console.error('Save failed:', err));
+}
+
+function markChanged() {
+  data.reuseCount = 0;
+  data.changedBy = currentName;
+  data.changedAt = Date.now();
+  data.log = data.log || [];
+  data.log.unshift({ who: currentName, action: 'changed', at: Date.now() });
+  data.log = data.log.slice(0, 500);
+  render();
+  persist();
+}
+
+function markUsed() {
+  data.reuseCount = (data.reuseCount || 0) + 1;
+  data.log = data.log || [];
+  data.log.unshift({ who: currentName, action: 'used', at: Date.now() });
+  data.log = data.log.slice(0, 500);
+  render();
+  persist();
+}
+
+function markStockOver() {
+  data.stockOverCount = (data.stockOverCount || 0) + 1;
+  data.log = data.log || [];
+  data.log.unshift({ who: currentName, action: 'stock_over', at: Date.now() });
+  data.log = data.log.slice(0, 500);
+  render();
+  persist();
+}
+
+function resetStockCount() {
+  if (!confirm('Reset the stock-finished counter to 0? (new pack arrived)')) return;
+  data.stockOverCount = 0;
+  render();
+  persist();
+}
+
+function pickName(name) {
+  currentName = name;
+  render();
+}
+
+function changeMonth(delta) {
+  calMonth += delta;
+  if (calMonth < 0) { calMonth = 11; calYear--; }
+  if (calMonth > 11) { calMonth = 0; calYear++; }
+  const now = new Date();
+  followingToday = (calMonth === now.getMonth() && calYear === now.getFullYear());
+  render();
+}
+
+function scheduleMidnightRollover() {
+  const now = new Date();
+  const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 5);
+  const msUntilMidnight = nextMidnight.getTime() - now.getTime();
+  setTimeout(() => {
+    if (followingToday) {
+      const today = new Date();
+      calMonth = today.getMonth();
+      calYear = today.getFullYear();
+    }
+    render();
+    scheduleMidnightRollover();
+  }, msUntilMidnight);
+}
+
+function dayKey(d) {
+  return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate();
+}
+
+function buildCalendar() {
+  const firstDay = new Date(calYear, calMonth, 1);
+  const startDow = firstDay.getDay();
+  const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+  const today = new Date();
+  const todayKey = dayKey(today);
+
+  const perDay = {};
+  for (const entry of (data.log || [])) {
+    const d = new Date(entry.at);
+    if (d.getFullYear() !== calYear || d.getMonth() !== calMonth) continue;
+    const k = dayKey(d);
+    if (!perDay[k]) perDay[k] = { changed: 0, used: 0, stock: 0 };
+    if (entry.action === 'changed') perDay[k].changed++;
+    else if (entry.action === 'used') perDay[k].used++;
+    else if (entry.action === 'stock_over') perDay[k].stock++;
+  }
+
+  let cells = '';
+  for (let i = 0; i < startDow; i++) cells += `<div class="cal-day empty"></div>`;
+  for (let day = 1; day <= daysInMonth; day++) {
+    const d = new Date(calYear, calMonth, day);
+    const k = dayKey(d);
+    const info = perDay[k];
+    const isToday = k === todayKey;
+    let dots = '';
+    if (info) {
+      if (info.changed) dots += `<span class="dot changed"></span>`;
+      if (info.stock) dots += `<span class="dot stock"></span>`;
+    }
+    const reuseNum = info && info.used ? `<div class="reuse-num">${info.used}x</div>` : '';
+    cells += `<div class="cal-day ${isToday ? 'today' : ''}">
+      <div class="dnum">${day}</div>
+      <div class="dots">${dots}</div>
+      ${reuseNum}
+    </div>`;
+  }
+
+  const monthName = firstDay.toLocaleString([], { month: 'long' });
+  return `
+    <div class="cal-header">
+      <button onclick="changeMonth(-1)">‹</button>
+      <div class="cal-title">${monthName} ${calYear}</div>
+      <button onclick="changeMonth(1)">›</button>
+    </div>
+    <div class="cal-grid">
+      ${DOW.map(d => `<div class="cal-dow">${d}</div>`).join('')}
+      ${cells}
+    </div>
+    <div class="legend">
+      <span><span class="dot changed"></span> powder changed</span>
+      <span><span class="dot stock"></span> stock finished</span>
+      <span>3x = reuse count that day</span>
+    </div>
+  `;
+}
+
+function render() {
+  const app = document.getElementById('app');
+  const isWarn = (data.reuseCount || 0) >= THRESHOLD;
+
+  let statusHtml = data.changedAt ? `
+    <div class="status ${isWarn ? 'warn' : ''}">
+      <div class="reuse-count">${data.reuseCount}/${THRESHOLD}</div>
+      <div class="reuse-label">times reused</div>
+      <div class="meta">
+        Changed by <strong>${data.changedBy}</strong><br>
+        ${timeAgo(data.changedAt)} · ${formatTime(data.changedAt)}
+      </div>
+      ${isWarn ? '<div class="warn-msg">⚠️ Time to change the powder — decoction will be weak</div>' : ''}
+    </div>
+  ` : `
+    <div class="status">
+      <div class="meta">No powder logged yet.<br>Tap "Changed the powder" to start tracking.</div>
+    </div>
+  `;
+
+  const namePickerHtml = `
+    <div class="name-picker">
+      ${NAMES.map(n => `<button class="name-btn ${currentName === n ? 'active' : ''}" onclick="pickName('${n}')">${n}</button>`).join('')}
+    </div>
+  `;
+
+  const log = data.log || [];
+  const logHtml = log.length ? `
+    <div class="log">
+      ${log.slice(0, 8).map(l => {
+        const label = l.action === 'changed' ? 'changed the powder' : l.action === 'used' ? 'used it' : 'marked stock finished';
+        return `<div>${l.who} ${label} · ${timeAgo(l.at)}</div>`;
+      }).join('')}
+    </div>
+  ` : '';
+
+  app.innerHTML = `
+    <h1>☕ Filter Coffee Tracker</h1>
+    <div class="sub">Shared across Varun, Kavin & Amma's phones</div>
+    <div class="conn ${isOnline ? 'online' : 'offline'}">${isOnline ? '● Live' : '○ Connecting...'}</div>
+    ${namePickerHtml}
+    ${statusHtml}
+    <div class="actions">
+      <button class="action btn-changed" onclick="markChanged()" ${!currentName ? 'disabled' : ''}>I changed the powder</button>
+      <button class="action btn-used" onclick="markUsed()" ${!currentName || !data.changedAt ? 'disabled' : ''}>I used it (reuse)</button>
+      <button class="action btn-stock" onclick="markStockOver()" ${!currentName ? 'disabled' : ''}>Coffee powder stock over</button>
+    </div>
+    <div class="stock-info">Stock finished <strong>${data.stockOverCount || 0}</strong> time(s) so far · <a onclick="resetStockCount()">reset</a></div>
+    ${buildCalendar()}
+    ${logHtml}
+  `;
+}
+
+// ---- Realtime listeners ----
+connRef.on('value', (snap) => {
+  isOnline = snap.val() === true;
+  render();
+});
+
+dataRef.on('value', (snap) => {
+  const remote = snap.val();
+  if (remote) {
+    data = remote;
+    if (!data.log) data.log = [];
+    if (typeof data.stockOverCount !== 'number') data.stockOverCount = 0;
+  }
+  render();
+});
+
+render();
+scheduleMidnightRollover();
+</script>
+</body>
+</html>
