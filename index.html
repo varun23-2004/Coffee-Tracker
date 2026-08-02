@@ -68,6 +68,17 @@
   .cal-day { aspect-ratio: 1; background: #1f1209; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 10.5px; color: #a88a6f; position: relative; border: 1px solid transparent; }
   .cal-day.empty { background: transparent; }
   .cal-day.today { border-color: #c17d3f; }
+  .cal-day.selected { background: #3a2418; border-color: #d9a85f; }
+  .day-detail {
+    background: #1f1209;
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+    border: 1px solid #4a2f1f;
+  }
+  .day-detail-title { font-size: 13px; font-weight: 600; color: #e8c9a0; margin-bottom: 8px; }
+  .day-detail-row { font-size: 12.5px; color: #d9c3a5; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+  .day-detail-time { margin-left: auto; color: #8a7360; font-size: 11px; }
   .cal-day .dnum { font-size: 10px; }
   .cal-day .dots { display: flex; gap: 2px; margin-top: 2px; }
   .dot { width: 5px; height: 5px; border-radius: 50%; }
@@ -112,6 +123,7 @@ let isOnline = false;
 let calMonth = new Date().getMonth();
 let calYear = new Date().getFullYear();
 let followingToday = true;
+let selectedDayKey = null; // which calendar day is expanded to show details
 
 function timeAgo(ts) {
   const diff = Math.floor((Date.now() - ts) / 1000);
@@ -198,6 +210,11 @@ function dayKey(d) {
   return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate();
 }
 
+function selectDay(k) {
+  selectedDayKey = (selectedDayKey === k) ? null : k; // tap again to close
+  render();
+}
+
 function buildCalendar() {
   const firstDay = new Date(calYear, calMonth, 1);
   const startDow = firstDay.getDay();
@@ -206,6 +223,7 @@ function buildCalendar() {
   const todayKey = dayKey(today);
 
   const perDay = {};
+  const entriesByDay = {};
   for (const entry of (data.log || [])) {
     const d = new Date(entry.at);
     if (d.getFullYear() !== calYear || d.getMonth() !== calMonth) continue;
@@ -214,6 +232,8 @@ function buildCalendar() {
     if (entry.action === 'changed') perDay[k].changed++;
     else if (entry.action === 'used') perDay[k].used++;
     else if (entry.action === 'stock_over') perDay[k].stock++;
+    if (!entriesByDay[k]) entriesByDay[k] = [];
+    entriesByDay[k].push(entry);
   }
 
   let cells = '';
@@ -223,13 +243,15 @@ function buildCalendar() {
     const k = dayKey(d);
     const info = perDay[k];
     const isToday = k === todayKey;
+    const isSelected = k === selectedDayKey;
     let dots = '';
     if (info) {
       if (info.changed) dots += `<span class="dot changed"></span>`;
       if (info.stock) dots += `<span class="dot stock"></span>`;
     }
     const reuseNum = info && info.used ? `<div class="reuse-num">${info.used}x</div>` : '';
-    cells += `<div class="cal-day ${isToday ? 'today' : ''}">
+    const clickable = info ? `onclick="selectDay('${k}')" style="cursor:pointer;"` : '';
+    cells += `<div class="cal-day ${isToday ? 'today' : ''} ${isSelected ? 'selected' : ''}" ${clickable}>
       <div class="dnum">${day}</div>
       <div class="dots">${dots}</div>
       ${reuseNum}
@@ -237,6 +259,25 @@ function buildCalendar() {
   }
 
   const monthName = firstDay.toLocaleString([], { month: 'long' });
+
+  let detailHtml = '';
+  if (selectedDayKey && entriesByDay[selectedDayKey]) {
+    const entries = entriesByDay[selectedDayKey].slice().sort((a, b) => a.at - b.at);
+    const [y, m, dd] = selectedDayKey.split('-').map(Number);
+    const label = new Date(y, m, dd).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
+    detailHtml = `
+      <div class="day-detail">
+        <div class="day-detail-title">${label}</div>
+        ${entries.map(e => {
+          const label2 = e.action === 'changed' ? 'changed the powder' : e.action === 'used' ? 'reused it' : 'marked stock finished';
+          const icon = e.action === 'changed' ? '🟢' : e.action === 'used' ? '☕' : '🔴';
+          const t = new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          return `<div class="day-detail-row">${icon} <strong>${e.who}</strong> ${label2} <span class="day-detail-time">${t}</span></div>`;
+        }).join('')}
+      </div>
+    `;
+  }
+
   return `
     <div class="cal-header">
       <button onclick="changeMonth(-1)">‹</button>
@@ -250,8 +291,9 @@ function buildCalendar() {
     <div class="legend">
       <span><span class="dot changed"></span> powder changed</span>
       <span><span class="dot stock"></span> stock finished</span>
-      <span>3x = reuse count that day</span>
+      <span>3x = reuse count · tap a day for details</span>
     </div>
+    ${detailHtml}
   `;
 }
 
