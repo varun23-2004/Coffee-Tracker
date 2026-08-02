@@ -69,16 +69,32 @@
   .cal-day.empty { background: transparent; }
   .cal-day.today { border-color: #c17d3f; }
   .cal-day.selected { background: #3a2418; border-color: #d9a85f; }
-  .day-detail {
-    background: #1f1209;
-    border-radius: 12px;
-    padding: 14px 16px;
-    margin-bottom: 16px;
-    border: 1px solid #4a2f1f;
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    padding: 20px;
   }
-  .day-detail-title { font-size: 13px; font-weight: 600; color: #e8c9a0; margin-bottom: 8px; }
-  .day-detail-row { font-size: 12.5px; color: #d9c3a5; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
-  .day-detail-time { margin-left: auto; color: #8a7360; font-size: 11px; }
+  .modal-box {
+    background: #2a1810;
+    border-radius: 16px;
+    padding: 20px;
+    max-width: 380px;
+    width: 100%;
+    max-height: 70vh;
+    overflow-y: auto;
+    border: 1px solid #5a3d29;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+  }
+  .modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .modal-title { font-size: 15px; font-weight: 600; color: #e8c9a0; }
+  .modal-close { background: none; border: 1px solid #5a3d29; color: #e8c9a0; border-radius: 8px; padding: 4px 10px; cursor: pointer; font-size: 14px; }
+  .day-detail-row { font-size: 13px; color: #d9c3a5; margin-bottom: 10px; display: flex; align-items: center; gap: 6px; }
+  .day-detail-time { margin-left: auto; color: #8a7360; font-size: 11.5px; }
   .cal-day .dnum { font-size: 10px; }
   .cal-day .dots { display: flex; gap: 2px; margin-top: 2px; }
   .dot { width: 5px; height: 5px; border-radius: 50%; }
@@ -96,6 +112,7 @@
 <div class="card" id="app">
   <div class="loading">Connecting...</div>
 </div>
+<div id="modal-root"></div>
 
 <script>
 // ---- Firebase setup ----
@@ -211,7 +228,7 @@ function dayKey(d) {
 }
 
 function selectDay(k) {
-  selectedDayKey = (selectedDayKey === k) ? null : k; // tap again to close
+  selectedDayKey = (k === null || selectedDayKey === k) ? null : k;
   render();
 }
 
@@ -260,23 +277,7 @@ function buildCalendar() {
 
   const monthName = firstDay.toLocaleString([], { month: 'long' });
 
-  let detailHtml = '';
-  if (selectedDayKey && entriesByDay[selectedDayKey]) {
-    const entries = entriesByDay[selectedDayKey].slice().sort((a, b) => a.at - b.at);
-    const [y, m, dd] = selectedDayKey.split('-').map(Number);
-    const label = new Date(y, m, dd).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
-    detailHtml = `
-      <div class="day-detail">
-        <div class="day-detail-title">${label}</div>
-        ${entries.map(e => {
-          const label2 = e.action === 'changed' ? 'changed the powder' : e.action === 'used' ? 'reused it' : 'marked stock finished';
-          const icon = e.action === 'changed' ? '🟢' : e.action === 'used' ? '☕' : '🔴';
-          const t = new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-          return `<div class="day-detail-row">${icon} <strong>${e.who}</strong> ${label2} <span class="day-detail-time">${t}</span></div>`;
-        }).join('')}
-      </div>
-    `;
-  }
+  window._entriesByDay = entriesByDay; // stash for modal lookup
 
   return `
     <div class="cal-header">
@@ -293,7 +294,31 @@ function buildCalendar() {
       <span><span class="dot stock"></span> stock finished</span>
       <span>3x = reuse count · tap a day for details</span>
     </div>
-    ${detailHtml}
+  `;
+}
+
+function buildDayModal() {
+  if (!selectedDayKey) return '';
+  const entriesByDay = window._entriesByDay || {};
+  const entries = (entriesByDay[selectedDayKey] || []).slice().sort((a, b) => a.at - b.at);
+  if (!entries.length) return '';
+  const [y, m, dd] = selectedDayKey.split('-').map(Number);
+  const label = new Date(y, m, dd).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
+  return `
+    <div class="modal-overlay" onclick="if(event.target===this) selectDay(null)">
+      <div class="modal-box">
+        <div class="modal-header">
+          <div class="modal-title">${label}</div>
+          <button class="modal-close" onclick="selectDay(null)">✕</button>
+        </div>
+        ${entries.map(e => {
+          const label2 = e.action === 'changed' ? 'changed the powder' : e.action === 'used' ? 'reused it' : 'marked stock finished';
+          const icon = e.action === 'changed' ? '🟢' : e.action === 'used' ? '☕' : '🔴';
+          const t = new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          return `<div class="day-detail-row">${icon} <strong>${e.who}</strong> ${label2} <span class="day-detail-time">${t}</span></div>`;
+        }).join('')}
+      </div>
+    </div>
   `;
 }
 
@@ -348,6 +373,7 @@ function render() {
     ${buildCalendar()}
     ${logHtml}
   `;
+  document.getElementById('modal-root').innerHTML = buildDayModal();
 }
 
 // ---- Realtime listeners ----
